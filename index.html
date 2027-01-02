@@ -204,6 +204,72 @@ function update(){
 window.phase40=(n,t)=>{meter.value=n;el.textContent='Memuat '+n+'%';status.textContent=t};
 window.fail40=err=>{console.error(err);status.textContent='Pemuatan gagal. Periksa koneksi atau perbarui browser.';el.disabled=false;el.textContent='Coba lagi';el.onclick=()=>location.reload()};
 try{
+function autoLight44(){
+ if(!window.touch43)return;
+ const key='nag-boot44',safeKey='nag-safe43';
+ function read(k){try{return sessionStorage.getItem(k)}catch{return null}}
+ function write(k,v){try{if(v)sessionStorage.setItem(k,v);else sessionStorage.removeItem(k);return read(k)===v}catch{return false}}
+ const previous=read(key)||history.state?.nagBoot;
+ const light=location.search.includes('ringan=1')||read(safeKey)==='1'||!!previous;
+ function mark(v){
+   write(key,v);
+   try{history.replaceState({...history.state,nagBoot:v},'')}catch{}
+ }
+ function useLight(){
+   if(write(safeKey,'1')||location.search.includes('ringan=1'))return;
+   const url=new URL(location.href);url.searchParams.set('ringan','1');
+   history.replaceState(history.state,'',url);
+ }
+ if(light)useLight();
+ let retrying=false,ready=false,timer;
+ const fail=window.fail40;
+ function retry(error){
+   if(retrying)return;
+   clearTimeout(timer);
+   if(light){
+     mark(null);
+     fail(error);
+     return;
+   }
+   retrying=true;
+   mark('retry');useLight();
+   status.textContent='Beralih ke mode ringan…';
+   location.reload();
+ }
+ window.fail40=retry;
+ if(previous==='light'){
+   retrying=true;mark(null);
+   fail(Error('Pemuatan mode ringan terhenti'));
+   status.textContent='Mode ringan terhenti. Tutup tab lain, lalu coba lagi.';
+   return true;
+ }
+ const cover=document.getElementById('cover');
+ function watch(){
+   clearTimeout(timer);
+   if(!ready&&!retrying&&!document.hidden)timer=setTimeout(()=>retry(Error('Pemuatan terhenti')),150000);
+ }
+ const observer=new MutationObserver(()=>{
+   if(cover.classList.contains('live')&&!el.disabled){
+     ready=true;clearTimeout(timer);observer.disconnect();
+     if(light)mark(null);
+     else setTimeout(()=>{if(!retrying)mark(null)},20000);
+   }else watch();
+ });
+ observer.observe(cover,{subtree:true,childList:true,attributes:true,attributeFilter:['class','disabled','value']});
+ document.addEventListener('visibilitychange',watch);
+ window.addEventListener('pagehide',()=>{if(!retrying)mark(null)});
+ window.addEventListener('webglcontextlost',event=>{
+   if(!light){event.preventDefault();retry(Error('WebGL'))}
+ },true);
+ window.addEventListener('error',event=>{if(!ready&&event.message)retry(event.error||event.message)});
+ window.addEventListener('unhandledrejection',event=>{if(!ready)retry(event.reason)});
+ if(!light)mark('normal');
+ window.beginLoad44=()=>{mark(light?'light':'normal');watch()};
+ watch();
+}
+
+
+if(autoLight44())return;
 if(!window.DecompressionStream)throw Error('DecompressionStream');
 update();
 let next=0;
@@ -230,6 +296,7 @@ async function worker(){
 }
 await Promise.all(Array.from({length:window.touch43?2:4},worker));
 function take(name){const b=new Blob(files.filter(f=>f.name===name).map(f=>{const v=f.blob;delete f.blob;return v}));return b}
+window.beginLoad44?.();
 window.geo40=take('geo');
 phase40(91,'Membuka data kawasan');
 for(const name of [...new Set(files.map(f=>f.name))]){
