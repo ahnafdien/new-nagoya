@@ -197,10 +197,15 @@ async function worker(){
  for(let attempt=0;attempt<3;attempt++){
  let count=0;
  try{
- const r=await fetch(f.url,{cache:attempt?'reload':'force-cache',signal:AbortSignal.timeout(120000)});
+ const controller=new AbortController();
+ async function receive(task){
+ const timer=setTimeout(()=>controller.abort(),120000);
+ try{return await task}finally{clearTimeout(timer)}
+ }
+ const r=await receive(fetch(f.url,{cache:attempt?'reload':'force-cache',signal:controller.signal}));
  if(!r.ok)throw Error(f.url);
  const stream=r.body.getReader(),parts=[];
- while(true){const {done,value}=await stream.read();if(done)break;parts.push(value);count+=value.length;loaded+=value.length;update()}
+ while(true){const {done,value}=await receive(stream.read());if(done)break;parts.push(value);count+=value.length;loaded+=value.length;update()}
  if(count!==f.size)throw Error('Incomplete '+f.url);
  f.blob=new Blob(parts);break
  }catch(e){loaded-=count;if(attempt===2)throw e;await new Promise(r=>setTimeout(r,700*(attempt+1)))}
